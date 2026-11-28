@@ -1,8 +1,11 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Controls.Notifications;
 using Avalonia.Controls.Platform;
+using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using HoloAvalonia.Models;
 using HoloAvalonia.Services;
 using System;
@@ -16,6 +19,9 @@ namespace HoloAvalonia.Views;
 public partial class MainView : UserControl
 {
     private readonly HololiveService? _hololiveService;
+    private readonly UtilityService? _utilityService;
+    private WindowNotificationManager? _notificationManager;
+    private DateTimeOffset _lastContextRequest = DateTimeOffset.MinValue;
     private readonly ObservableCollection<MemberVisibilityOption> _filterOptions = [];
     private IInsetsManager? _insetsManager;
 
@@ -32,9 +38,11 @@ public partial class MainView : UserControl
     /// Initializes the main view with injected service and data context.
     /// </summary>
     /// <param name="hololiveService">The schedule service bound to the view.</param>
-    public MainView(HololiveService hololiveService) : this()
+    /// <param name="utilityService">The utility service used for in-app notifications.</param>
+    public MainView(HololiveService hololiveService, UtilityService utilityService) : this()
     {
         _hololiveService = hololiveService;
+        _utilityService = utilityService;
         DataContext = hololiveService;
     }
 
@@ -46,11 +54,27 @@ public partial class MainView : UserControl
     {
         base.OnAttachedToVisualTree(e);
 
-        _insetsManager = TopLevel.GetTopLevel(this)?.InsetsManager;
+        var topLevel = TopLevel.GetTopLevel(this);
+        _insetsManager = topLevel?.InsetsManager;
         if (_insetsManager is not null)
         {
             _insetsManager.SafeAreaChanged += InsetsManager_SafeAreaChanged;
             Padding = _insetsManager.SafeAreaPadding;
+        }
+
+        if (topLevel is not null && _notificationManager is null)
+        {
+            _notificationManager = new WindowNotificationManager(topLevel)
+            {
+                Position = NotificationPosition.TopCenter,
+                MaxItems = 2,
+                Margin = new Thickness(0, Padding.Top, 0, 0)
+            };
+        }
+
+        if (_utilityService is not null)
+        {
+            _utilityService.NotificationSender = UtilityService_NotificationPublished;
         }
 
         if (Application.Current?.TryGetFeature<IActivatableLifetime>() is { } activatable)
@@ -67,6 +91,36 @@ public partial class MainView : UserControl
     private void InsetsManager_SafeAreaChanged(object? sender, SafeAreaChangedArgs e)
     {
         Padding = e.SafeAreaPadding;
+        if (_notificationManager is not null)
+        {
+            _notificationManager.Margin = new Thickness(0, e.SafeAreaPadding.Top, 0, 0);
+        }
+    }
+
+    /// <summary>
+    /// Displays a notification raised by <see cref="UtilityService"/>.
+    /// </summary>
+    /// <param name="e">Notification payload.</param>
+    private void UtilityService_NotificationPublished(UtilityService.UtilityNotificationEventArgs e)
+    {
+        Dispatcher.UIThread.Post(() =>
+            _notificationManager?.Show(new Notification(
+                e.Title,
+                e.Message,
+                e.Type,
+                e.Expiration,
+                e.OnClick,
+                e.OnClose)));
+    }
+
+    /// <summary>
+    /// Records a long-press menu request so the release does not also open the stream.
+    /// </summary>
+    /// <param name="sender">The stream card.</param>
+    /// <param name="e">Context request arguments.</param>
+    private void StreamCard_ContextRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        _lastContextRequest = DateTimeOffset.Now;
     }
 
     /// <summary>
@@ -108,6 +162,9 @@ public partial class MainView : UserControl
     /// <param name="e">Button click event arguments.</param>
     private void StreamLink_Click(object? sender, RoutedEventArgs e)
     {
+        if (DateTimeOffset.Now - _lastContextRequest < TimeSpan.FromSeconds(1))
+            return;
+
         if (sender is not Control { DataContext: HololiveScheduleModel item }
             || NSUrl.FromString(item.StreamUrl) is not { } url)
             return;

@@ -105,17 +105,19 @@ dotnet publish HoloAvalonia.Desktop -c Release -r osx-arm64 --self-contained tru
 
 ## iOS
 
-`HoloAvalonia.iOS` 是精简的手机版：两列卡片、下拉刷新，没有控制面板和右键菜单，启动时用内置的 guest 密码自动登录。
+`HoloAvalonia.iOS` 是精简的手机版：两列卡片、下拉刷新，没有控制面板，启动时用内置的 guest 密码自动登录。
+
+长按卡片可以选 **Add to Calendar**，和桌面版一样调用后端接口创建日历事件。成功后还会设一个本地系统通知，在开播前 10 分钟提醒；点通知会打开直播链接。首次使用时系统会请求通知权限。
 
 iOS 会挂起后台 App 的网络连接，所以 iOS 版关闭了 WebSocket 推送（[`appsettings.json`](HoloAvalonia.iOS/appsettings.json) 中 `Push:Enabled` 为 `false`），改为在启动、切回前台和下拉时刷新日程。
 
-发布到手机：
+发布到手机（iOS 版目标框架是 `net11.0-ios`，需要 .NET 11 SDK、Xcode 27 和 iOS workload，没装时先运行 `dotnet workload install ios`）：
 
 ```bash
 dotnet publish HoloAvalonia.iOS -c Release -r ios-arm64 -p:BuildIpa=true -p:EnableCodeSigning=false
 ```
 
-然后在 AltServer 菜单按住 Option → **Sideload .ipa…**，选 `HoloAvalonia.iOS/bin/Release/net10.0-ios/ios-arm64/publish/HoloAvalonia.iOS.ipa`。
+然后在 AltServer 菜单按住 Option → **Sideload .ipa…**，选 `HoloAvalonia.iOS/bin/Release/net11.0-ios/ios-arm64/publish/HoloAvalonia.iOS.ipa`。
 
 ## 项目结构
 
@@ -128,11 +130,11 @@ HoloAvalonia.iOS/       iOS 版界面
 ## 改进方向
 
 - **把推送从 Core 拆到桌面版**：WebSocket 推送目前写在 Core 的 `HololiveService` 里，iOS 只是通过配置关掉，代码仍会编进 iOS 包。可以拆成只在桌面版注册的独立服务，同时去掉 `Push:Enabled` 开关。
-- **iOS 后台通知**：如果需要后台提醒，应由后端通过 APNs 推送，而不是在 App 里保持 WebSocket 连接。
+- **iOS 后台通知**：目前只有手动添加日历时设的本地开播提醒。如果需要日程变更等实时提醒，应由后端通过 APNs 推送，而不是在 App 里保持 WebSocket 连接。
 
 ## 技术栈
 
-- .NET 10
+- .NET 10（桌面版） / .NET 11（iOS 版）
 - Avalonia UI 12
 - Microsoft.Extensions.Hosting
 - AsyncImageLoader.Avalonia

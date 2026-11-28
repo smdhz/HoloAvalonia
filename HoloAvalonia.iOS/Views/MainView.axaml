@@ -47,7 +47,14 @@
                                     Margin="6"
                                     BorderThickness="1"
                                     CornerRadius="10"
-                                    ClipToBounds="True">
+                                    ClipToBounds="True"
+                                    ContextRequested="StreamCard_ContextRequested">
+                                <Border.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="Add to Calendar"
+                                                  Command="{Binding AddToCalendarCommand}" />
+                                    </ContextMenu>
+                                </Border.ContextMenu>
                                 <DockPanel>
                                     <HyperlinkButton DockPanel.Dock="Top"
                                                      Click="StreamLink_Click"

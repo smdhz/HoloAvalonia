@@ -36,6 +36,7 @@ public class HololiveService : ObservableBase, IDisposable
     private readonly ILogger<HololiveService> _logger;
     private readonly UtilityService _uiStatusService;
     private readonly ApiTokenService _apiTokenService;
+    private readonly IReadOnlyList<IScheduleReminder> _reminders;
     private readonly Dictionary<string, string> _memberIcons;
     private readonly HashSet<string> _hiddenMembers = [];
     private readonly HashSet<string> _knownMembers = [];
@@ -58,11 +59,13 @@ public class HololiveService : ObservableBase, IDisposable
     /// <param name="logger">Logger for schedule and push processing.</param>
     /// <param name="uiStatusService">Utility service for UI status and notifications.</param>
     /// <param name="apiTokenService">Token service used for authenticated API access.</param>
+    /// <param name="reminders">Platform reminders run after a calendar add; empty when none are registered.</param>
     public HololiveService(
         IConfiguration configuration,
         ILogger<HololiveService> logger,
         UtilityService uiStatusService,
-        ApiTokenService apiTokenService)
+        ApiTokenService apiTokenService,
+        IEnumerable<IScheduleReminder> reminders)
     {
         _odataServiceRoot = configuration["Odata:ServiceRoot"]!;
         _odataEntitySet = configuration["Odata:EntitySet"]!;
@@ -71,6 +74,7 @@ public class HololiveService : ObservableBase, IDisposable
         _logger = logger;
         _uiStatusService = uiStatusService;
         _apiTokenService = apiTokenService;
+        _reminders = [.. reminders];
 
         var appDataPath = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         var appDirectory = Path.Combine(appDataPath, "HoloAvalonia");
@@ -311,17 +315,42 @@ public class HololiveService : ObservableBase, IDisposable
     }
 
     /// <summary>
-    /// Requests calendar event creation for a schedule item.
+    /// Adds a schedule item to the calendar, then runs platform reminders for it.
     /// </summary>
     /// <param name="item">Schedule item to add.</param>
     private async Task AddToCalendarAsync(HololiveScheduleModel item)
+    {
+        if (!await PostToCalendarAsync(item))
+        {
+            return;
+        }
+
+        foreach (var reminder in _reminders)
+        {
+            try
+            {
+                await reminder.ScheduleAsync(item);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to schedule reminder for {ScheduleId}.", item.Id);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Requests calendar event creation for a schedule item.
+    /// </summary>
+    /// <param name="item">Schedule item to add.</param>
+    /// <returns><see langword="true"/> when the backend created the event.</returns>
+    private async Task<bool> PostToCalendarAsync(HololiveScheduleModel item)
     {
         try
         {
             var token = await _apiTokenService.GetTokenAsync(_serviceRootUri);
             if (string.IsNullOrWhiteSpace(token))
             {
-                return;
+                return false;
             }
 
             var uri = new Uri($"{_apiBaseUrl}/api/hololive-schedule/{item.Id:D}/calendar");
@@ -339,11 +368,13 @@ public class HololiveService : ObservableBase, IDisposable
                 "Add to Calendar",
                 NotificationType.Success,
                 TimeSpan.FromSeconds(3));
+            return true;
         }
         catch (HttpRequestException ex) when (
             ex.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
         {
             await ReloadAfterUnauthorizedAsync(ex);
+            return false;
         }
         catch (Exception ex)
         {
@@ -353,6 +384,7 @@ public class HololiveService : ObservableBase, IDisposable
                 "Add to Calendar",
                 NotificationType.Error,
                 TimeSpan.FromSeconds(4));
+            return false;
         }
     }
 

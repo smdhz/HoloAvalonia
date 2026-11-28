@@ -63,6 +63,7 @@ public partial class App : Application
         services.AddSingleton<UtilityService>();
         services.AddSingleton<ApiTokenService>();
         services.AddSingleton<HololiveService>();
+        services.AddSingleton<IScheduleReminder, StreamReminderService>();
         services.AddSingleton<MainView>();
         return services.BuildServiceProvider();
     }
