@@ -11,7 +11,7 @@
         Container.Sizing="Width"
         Title="HoloAvalonia"
         Icon="avares://HoloAvalonia/Resources/suisei.ico"
-        Width="970" Height="660"
+        Width="970" Height="690"
         Background="{DynamicResource HoloAppBackgroundBrush}">
     <Window.Styles>
         <Style Selector="Border.InfoOverlay">

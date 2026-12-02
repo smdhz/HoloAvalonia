@@ -9,7 +9,7 @@ $RuntimeIdentifier = switch ($Architecture) {
     'X64' { 'osx-x64' }
     default { throw "Unsupported macOS architecture: $Architecture" }
 }
-$PublishDir = Join-Path $ProjectDir "bin/Release/net10.0/$RuntimeIdentifier/publish"
+$PublishDir = Join-Path $ProjectDir "bin/Release/net11.0/$RuntimeIdentifier/publish"
 $AppBundle = Join-Path $PublishDir "$AppName.app"
 $ContentsDir = Join-Path $AppBundle 'Contents'
 $MacOSDir = Join-Path $ContentsDir 'MacOS'
